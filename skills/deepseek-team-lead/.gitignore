@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.dpapi
+.env
+.env.*
+.venv/
+venv/
+config.toml
+*.tmp

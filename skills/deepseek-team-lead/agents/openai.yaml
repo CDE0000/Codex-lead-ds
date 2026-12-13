@@ -1,0 +1,3 @@
+interface:
+  display_name: "Codex 与 DeepSeek 协作"
+  short_description: "由 Codex 统筹开发和验收，交给 DeepSeek 并行实现与返工"
