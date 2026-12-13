@@ -30,4 +30,3 @@ if __name__=="__main__":
         data={"ok":False,"error":"Invalid input or MCP transport failed"}
     sys.stdout.buffer.write((json.dumps(data,ensure_ascii=False)+"\n").encode("utf-8"))
     sys.exit(0 if data.get("ok") else 1)
-

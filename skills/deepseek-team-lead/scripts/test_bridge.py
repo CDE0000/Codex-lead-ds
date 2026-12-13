@@ -60,4 +60,3 @@ if __name__=="__main__":
             bridge.mcp.run(transport="stdio")
     else:
         unittest.main()
-

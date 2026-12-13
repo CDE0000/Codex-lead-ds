@@ -106,4 +106,3 @@ async def delegate_parallel(jobs: Annotated[list[Assignment],Field(min_length=1,
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")
-
