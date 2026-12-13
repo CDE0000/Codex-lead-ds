@@ -8,7 +8,7 @@
 
 | 能力 | 默认行为 |
 | --- | --- |
-| 常规开发 | 通过 `deepseek-flash` 派工，开启高强度思考 |
+| 常规开发 | 通过 `deepseek-flash` 派工，默认开启高强度思考 |
 | 独立子任务 | 每批最多并行处理 6 项，分别验收 |
 | 设计工作 | 由 Codex 主模型或获授权的同模型子代理处理 |
 | 文件与命令 | DeepSeek 执行端仅接收文本，本地操作由 Codex 审核执行 |
@@ -29,15 +29,31 @@
 
 自带三个脚本（`prep.py` / `build.py` / `verify.py`）和一份虚构的扫描件生成器，`python tests/smoke.py` 可在无网络、无真实业务数据的前提下跑通全流程。
 
-## 安装与使用
+## 安装与首次配置
+
+### DeepSeek 协作向导
 
 在 Codex 中发送以下请求即可安装技能。
 
 > 使用 $skill-installer 安装 https://github.com/CDE0000/my-codex-skills/tree/main/skills/deepseek-team-lead
 
-> 使用 $skill-installer 安装 https://github.com/CDE0000/my-codex-skills/tree/main/skills/ccl-dispatch-form-triage
+安装完成后，在目标项目中新开对话，发送下面的请求。
 
-如果已经配置兼容的 DeepSeek MCP 服务，可在新会话中调用技能。首次配置请参考 [Windows 部署和验证](skills/deepseek-team-lead/references/windows.md)。附带的部署脚本适用于 Windows、Python 3.12 和 Codex CLI。
+> 使用 $deepseek-team-lead 打开协作向导，为当前项目配置 DeepSeek。
+
+Windows 向导依次检查环境、验证密钥、选择范围，并核验 Codex 新会话是否读到规则。可直接双击安装目录下的 `scripts/wizard.cmd`，手动选择项目文件夹。需要 Python 3.12（含 Tk）及 Codex CLI。安装技能文件本身不会执行部署脚本。
+
+| 选择 | 后续使用 |
+| --- | --- |
+| 手动调用 | 明确要求使用技能时才派工 |
+| 当前项目（默认选项） | 指定目录和子目录内直接描述任务 |
+| 全部项目 | 所有项目默认启用，保存时需确认 |
+
+以后可以说「打开 DeepSeek 协作向导」来修改设置、暂停、恢复或卸载配置。已完成初始化的日常任务跳过向导。详见 [Windows 向导及验证说明](skills/deepseek-team-lead/references/windows.md)。
+
+### 扫描工单归档
+
+> 使用 $skill-installer 安装 https://github.com/CDE0000/my-codex-skills/tree/main/skills/ccl-dispatch-form-triage
 
 归档技能只需 Python 与 `pymupdf`，不需要 API Key：
 
@@ -45,7 +61,7 @@
 pip install pymupdf
 ```
 
-示例请求
+## 示例请求
 
 > 使用 $deepseek-team-lead 为不良率计算函数补充输入校验和边界测试。可以把虚构测试数据交给 DeepSeek，最后由 Codex 独立验证结果。
 

@@ -47,9 +47,29 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(out["results"][0]["ok"])
             self.assertIn("429",out["results"][1]["error"])
             self.assertNotIn("PRIVATE_MARKER",str(out))
+    async def test_pause_and_live_settings(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import AsyncMock
+        with TemporaryDirectory() as tmp:
+            settings=Path(tmp)/"options.json"
+            with patch.object(bridge,"SETTINGS",settings), patch.object(bridge,"credential",return_value="dummy-secret"),patch.object(httpx.AsyncClient,"post",new_callable=AsyncMock) as post:
+                settings.write_text(json.dumps(dict(mode="paused",effort="high",budget=4096)))
+                self.assertFalse((await bridge.delegate("test","check"))["ok"])
+                post.assert_not_called()
+                settings.write_text(json.dumps(dict(mode="project",effort="low",budget=8192)))
+                post.return_value=httpx.Response(200,request=httpx.Request("POST","https://example.org"),json={"choices":[{"message":{"content":"result"},"finish_reason":"stop"}]})
+                self.assertTrue((await bridge.delegate("test","check"))["ok"])
+                payload=post.call_args.kwargs["json"]
+                self.assertEqual(payload["reasoning_effort"],"low")
+                self.assertEqual(payload["max_tokens"],8192)
+                self.assertEqual(payload["model"],"deepseek-flash")
+                settings.unlink()
+                self.assertFalse((await bridge.delegate("test","check"))["ok"])
+                self.assertEqual(post.call_count,1)
+
     async def test_redaction(self):
         with patch.object(bridge,"credential",return_value="dummy-secret"), patch.object(httpx.AsyncClient,"post",fake_post):
-            for t in ("dummy-secret","sk-"+"0"*16+""):
+            for t in ("dummy-secret","sk-"+"0"*16):
                 out=await bridge.delegate(t,"test")
                 self.assertFalse(out["ok"])
                 self.assertNotIn(t,str(out))

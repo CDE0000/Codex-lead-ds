@@ -2,12 +2,19 @@
 import asyncio
 import json
 import sys
+import os
 from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 async def invoke(name, args):
-    server=StdioServerParameters(command=sys.executable, args=[str(Path(__file__).with_name("bridge.py"))])
+    settings = sys.argv[2:] if __name__=="__main__" else []
+    state=Path(os.environ.get("CODEX_HOME") or Path.home()/".codex")/"deepseek-team-lead.json"
+    if not settings and state.is_file():
+        settings=["--settings",str(state)]
+    if settings and (len(settings)!=2 or settings[0]!="--settings"):
+        raise ValueError("Expected --settings PATH")
+    server=StdioServerParameters(command=sys.executable, args=["-B",str(Path(__file__).with_name("bridge.py")),*settings])
     async with stdio_client(server) as (r,w),ClientSession(r,w) as s:
         await s.initialize()
         listing = await s.list_tools()

@@ -1,5 +1,7 @@
 """Local stdio MCP service. No file access tools, execution or transcript storage."""
 import asyncio
+import sys
+from pathlib import Path
 import json
 import re
 from typing import Annotated
@@ -9,6 +11,18 @@ from mcp.server.fastmcp import FastMCP
 from credentials_local import API, list_models, read_key
 
 PROFILE = {"model":"deepseek-flash","thinking":{"type":"enabled"},"reasoning_effort":"high"}
+SETTINGS = None
+
+
+def preferences():
+    if SETTINGS is None:
+        return PROFILE, 65536, False
+    settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
+    if settings["effort"] not in ("high","low","max") or not 128 <= settings["budget"] <= 393216:
+        raise ValueError("invalid settings")
+    return {**PROFILE, "reasoning_effort":settings["effort"]}, settings["budget"], settings["mode"] == "paused"
+
+
 OutputBudget = Annotated[int,Field(ge=128,le=393216)]
 
 class Assignment(BaseModel):
@@ -18,7 +32,7 @@ class Assignment(BaseModel):
     context: str = ""
     previous: str = ""
     feedback: str = ""
-    max_tokens: OutputBudget = 65536
+    max_tokens: OutputBudget | None = None
 
 mcp = FastMCP("deepseek", log_level="ERROR", instructions=(
     "DeepSeek is an implementation worker. Send only the minimum authorized, sanitized task and acceptance criteria. "
@@ -54,17 +68,18 @@ async def status() -> dict:
     if not key:
         return error("请在本机运行 credentials_local.py")
     try:
+        profile, budget, paused = preferences()
         models = await asyncio.to_thread(list_models,key)
-        return {"ok":PROFILE["model"] in models,"models":models,"defaults":PROFILE,"model_context":"1M"}
+        return {"ok":PROFILE["model"] in models,"models":models,"defaults":profile,"paused":paused,"output_budget":budget,"model_context":"1M"}
     except Exception as exc:
         return failure(exc)
 
 @mcp.tool()
 async def delegate(task: str, acceptance: str, context: str="", previous: str="", feedback: str="",
-                   max_tokens: OutputBudget=65536) -> dict:
+                   max_tokens: OutputBudget | None=None) -> dict:
     """Send a bounded paid implementation task to DeepSeek. Use sanitized text only. Include acceptance criteria.
     For rework, supply the previous draft and specific feedback. Stateless. Inspect finish_reason and test the result locally.
-    DeepSeek Flash, high thinking, native 1M total context. max_tokens limits output only. No local tools are exposed."""
+    DeepSeek Flash, configurable thinking (default high), native 1M total context. max_tokens limits output only. No local tools are exposed."""
     packet=dict(task=task,acceptance=acceptance,context=context,previous=previous,feedback=feedback)
     if not task.strip() or not acceptance.strip():
         return error("任务和验收标准均不能为空。")
@@ -74,8 +89,14 @@ async def delegate(task: str, acceptance: str, context: str="", previous: str=""
         return error("请在本机运行 credentials_local.py")
     if key in material or SENSITIVE.search(material):
         return error("内容疑似含密钥或密码，未发送。请先脱敏。")
-    payload={**PROFILE,
-             "max_tokens":max_tokens,"stream":False,"messages":[{"role":"system","content":SYSTEM},
+    try:
+        profile, budget, paused = preferences()
+    except Exception:
+        return error("向导设置未加载，已停止派工。请重新打开向导。")
+    if paused:
+        return error("已暂停 DeepSeek 协作。")
+    payload={**profile,
+             "max_tokens":max_tokens or budget,"stream":False,"messages":[{"role":"system","content":SYSTEM},
              {"role":"user","content":json.dumps(packet,ensure_ascii=False)}]}
     try:
         async with asyncio.timeout(1150), httpx.AsyncClient(timeout=1140,follow_redirects=False) as client:
@@ -87,7 +108,7 @@ async def delegate(task: str, acceptance: str, context: str="", previous: str=""
         reason=choice.get("finish_reason")
         usage=data.get("usage",{})
         result={"ok":reason=="stop" and bool(content.strip()),"model":data.get("model",PROFILE["model"]),
-                "reasoning_effort_requested":PROFILE["reasoning_effort"],
+                "reasoning_effort_requested":profile["reasoning_effort"],
                 "thinking_observed":bool(choice["message"].get("reasoning_content") or (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")),
                 "finish_reason":reason, "draft":content.replace(key,"[redacted]"),
                 "usage":{k:usage.get(k) for k in ("prompt_tokens","completion_tokens","total_tokens")}}
@@ -105,4 +126,8 @@ async def delegate_parallel(jobs: Annotated[list[Assignment],Field(min_length=1,
     return {"ok":all(r["ok"] for r in results),"results":results}
 
 if __name__ == "__main__":
+    if sys.argv[1:]:
+        if len(sys.argv)!=3 or sys.argv[1]!="--settings":
+            raise SystemExit("Expected --settings PATH")
+        SETTINGS = Path(sys.argv[2])
     mcp.run(transport="stdio")

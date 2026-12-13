@@ -1,30 +1,52 @@
-# 在 Windows 上使用协作技能
+# DeepSeek 协作向导 · Windows
 
-## 复用现有服务
+## 开始使用
 
-把完整的 `deepseek-team-lead` 文件夹放到个人技能目录 `~/.codex/skills/`，或相应的 `$CODEX_HOME/skills/`。在新会话调用 `$deepseek-team-lead`。已配置兼容服务时，使用 MCP 的 `status` 核实模型和默认参数。确认能找到 `delegate`、`delegate_parallel`，无需重复注册。
+安装技能后，在目标项目新开 Codex 对话，输入「使用 $deepseek-team-lead 打开协作向导」。也可双击技能文件夹中的 `scripts\wizard.cmd`，在选择范围时指定实际工作目录。
 
-如果希望自动用于某个项目，经授权后将下面的示例并入该项目可编辑的指令文件。保留原有约束。
+需要 Windows、可通过 PATH 调用的 Codex CLI 和 Python 3.12（含 Tk 与 venv）。启动程序优先使用 Codex 自带的 Python，再查找 Python 启动器和系统安装。找不到兼容版本时，请安装 [Python 3.12](https://www.python.org/downloads/windows/) 并包含 Tcl/Tk。可通过 `py -3.12 scripts\setup_windows.py` 直接启动。安装技能只会复制文件，首次明确使用技能时由 Codex 调用向导。
 
-> 本项目默认使用 $deepseek-team-lead 协作。允许将任务必需的脱敏材料交给 DeepSeek，按实际调用计费。由 Codex 统筹、审查和交付。涉及审美和设计时沿用主模型。按需检索、审查和安装适用的 GitHub 技能。
+1. **检查环境**。单击「检查并继续」。新安装从 PyPI 下载锁定依赖，使用独立运行环境并执行离线测试。已有兼容的服务会复用。同名服务不兼容时停止，保留现有配置。
+2. **验证密钥**。仅在本机密码框填写自己的 DeepSeek API Key。已有密钥时留空沿用。向导只向 `api.deepseek.com/models` 查询模型，不生成付费回答。新密钥通过验证后暂存为密文，最后保存才写入磁盘。
+3. **选择范围**。选「手动调用」「当前项目」或「全部项目」。当前项目包括选中的目录及其子目录，重新选择会替换此前的范围。全部项目会扩大外发范围，保存前再次确认。向导新建的服务支持调整思考强度和默认输出预算，默认 Flash、high、65,536 tokens。已有外部服务沿用自己的参数。
+4. **保存并验证**。确认注册、模型访问和新会话的指令加载情况。验证失败时尝试恢复原文件。开启新对话使用更新后的设置。取消时不会提交新密钥或规则，已下载的依赖可以复用。
 
-## 首次部署 MCP
+## 启动参数
 
-使用 Windows、Python 3.12（含 Tk）和可在终端调用的 Codex CLI。检查脚本来源，在技能安装位置的 `scripts` 目录运行。部署会下载锁定版本的 PyPI 依赖、运行离线测试，并在未注册时向 Codex 用户配置追加一个 `deepseek` 服务。保留安装目录，服务会直接引用其中的脚本。
+从工作项目运行以下 PowerShell 命令。示例使用个人技能安装位置。若技能装在其他位置，请按实际路径替换。
 
 ```powershell
-py -3.12 .\setup_windows.py
 $homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
-$python = Join-Path $homeDir 'runtimes\deepseek-team-lead\Scripts\python.exe'
-& $python -B .\credentials_local.py
-& $python -B .\client.py status
+$dir = Join-Path $homeDir 'skills\deepseek-team-lead\scripts'
+$project = (Get-Location).Path
+& "$dir\wizard.cmd" --project $project --check
+& "$dir\wizard.cmd" --project $project --ensure
 ```
 
-没有 `py` 启动器时用 Python 3.12 的完整路径执行第一行。已有其他服务时安装程序会保留原配置，使用原服务的 Python 环境。密钥窗口只向 DeepSeek 官方接口验证账户，保存在 Windows 用户目录下的 `%LOCALAPPDATA%\CodexDeepSeek\credential.dpapi`。勿将其放进仓库或聊天。相同 Windows 账户下的程序可能解密此文件。仅在没有该文件时读取进程变量 `DEEPSEEK_API_KEY`。
+- `--check` 仅打印本地结构状态，不联网。若 `mode` 是 `paused`，保持暂停。若为 `existing`，遵循已有协作规则。
+- `--ensure` 在未初始化时显示窗口，已配置时直接返回。管理设置时不加上述两个开关。退出码 2 表示用户取消。
+- 可执行 PowerShell 脚本的环境也可用 `launch.ps1 -Project $project -Check` 或 `-Ensure`。无需修改执行策略。
 
-## 验证与恢复
+## 配置、暂停与卸载
 
-- 当前会话未刷新 MCP 时，在上述目录运行 `& $python -B .\client.py list`。使用 PowerShell 7 的 UTF-8 管道将已授权的 JSON 传给 `& $python -B .\client.py delegate` 或 `delegate_parallel`，首次部署后的新会话可直接调用 MCP。
-- `status` 仅查询模型，无法证明账户有足够余额。真实调用按 [官方规则](https://api-docs.deepseek.com/zh-cn/quick_start/pricing) 计费。测试时使用小型虚构任务。HTTP 401 检查密钥，402 检查余额，429 降低并发。超时后先确认结果再考虑重试。
-- `& $python -B .\test_bridge.py -v` 离线验证长文本传输、脱敏和并行失败隔离。长度测试按字符计算，不代表已实测百万 token 上限。
-- 仅在确认服务由此脚本注册且不再需要时运行 `codex mcp remove deepseek`。该操作不撤销或删除密钥。
+设置保存在当前用户的 `CODEX_HOME`（默认 `~/.codex`）。向导只在用户指令文件 `AGENTS.md` 或优先使用的 `AGENTS.override.md` 中维护自己的规则块。项目范围由指令中的绝对路径限定，并非文件系统权限隔离。向导不会改动项目内的文件。已有旧版 CodexDeepSeek 规则须确认后才迁移，原文保留用于卸载恢复。
+
+- MCP 注册在 `config.toml`，设置保存在 `deepseek-team-lead.json`。不要公开这些用户文件。向导引用技能目录中的程序，请先卸载配置再移动或删除该目录。
+- 使用 Windows 当前用户加密存储 `%LOCALAPPDATA%\CodexDeepSeek\credential.dpapi`。同一账户的应用可能解密。没有密钥文件时可使用服务进程可见的 `DEEPSEEK_API_KEY`。验证失败时检查网络、模型权限和密钥。验证成功不代表余额充足。
+- 「暂停协作」保留上次范围。向导创建的服务会拒绝新的派工。复用的旧服务只通过新会话指令暂停，不会中断已发送的请求。再次打开向导，单击「检查并继续」并保存即可恢复。
+- 「卸载设置」移除向导注册并恢复先前规则。可选择清理向导专属运行目录，以及由向导新建且未被其他程序替换的密钥。已有服务、已有密钥及技能文件不自动删除。若主动替换了已有密钥，卸载不会恢复旧密钥。需要撤销密钥请前往 [DeepSeek 平台](https://platform.deepseek.com/api_keys)。
+- 若检测到规则被手工更改或出现重复标记，向导会停止覆盖。请先备份文件并核对向导管理的内容。
+
+## 验证和备用调用
+
+对于向导新建的服务，在 PowerShell 7 使用以下命令。已有服务请沿用原运行环境和客户端路径。
+
+```powershell
+$python = Join-Path $homeDir 'runtimes\deepseek-team-lead-wizard\Scripts\python.exe'
+& $python -B "$dir\client.py" list
+& $python -B "$dir\client.py" status
+```
+
+已授权的派工对象可用 UTF-8 JSON 经标准输入传给同一客户端的 `delegate` 或 `delegate_parallel`。参考 [派工示例](dispatch.md)。每次派工或返工都可能产生费用。HTTP 401 检查密钥，402 检查余额，429 降低并发。不要重复提交结果未知的付费请求。
+
+在 `scripts` 目录运行 `& $python -B -m unittest test_bridge test_managed test_wizard -v` 可执行离线测试。长文本用例检查字符传输，未对线上百万 token 窗口做满载压测。
